@@ -1,12 +1,12 @@
 /* 取数、精编报告、收藏和反馈状态、公共组件。版面在 app.js，首屏雷达在 dial.js。 */
 (function () {
   "use strict";
-  var R = window.Radar, S = R.SHELVES, LOUD = R.LOUD, ROOT = "";
+  var R = window.Radar, X = window.Derive, S = R.SHELVES, LOUD = R.LOUD, ROOT = "";
   var LV = { S: "必看", A: "重要", B: "了解", C: "传闻" };
   var KIND = { fact: "已证实", view: "社区说法", rumor: "待核实", ai: "AI 推断" };
   var TAG = { news: "AI 模型", deal: "免费额度", risk: "安全风控", tool: "开源工具", side: "副业变现", host: "云服务" };
   var D = {}, ERR = {}, REP = {}, ARC = {}, IDX = [], REG = {};
-  var ui = { date: null, empty: false, tag: null, day: null, shelf: "all", q: "", n: 40, picks: true, board: "gh", tday: null, x: 0, side: 0, lib: "main", arc: null, arcN: 20, cur: null };
+  var ui = { date: null, empty: false, tag: null, day: null, shelf: "all", q: "", n: 40, picks: true, board: "gh", tday: null, x: 0, side: 0, lib: "main", arc: null, arcN: 20, cur: null, hour: null, only: null, pile: true, who: null };
   var V = null, main = null;
   var $ = function (q, el) { return (el || document).querySelector(q); }, $$ = function (q, el) { return [].slice.call((el || document).querySelectorAll(q)); };
 
@@ -64,7 +64,7 @@
       '<section class="d-an"><h4>分析' + kind("ai") + "</h4><dl>" + t.analysis.map(function (a) { return "<dt>" + esc(a[0]) + "</dt><dd>" + esc(a[1]) + "</dd>"; }).join("") + "</dl></section>" +
       '<section class="d-judge"><h4>AI 的判断，不是事实</h4><p>' + esc(t.judgement) + "</p></section>" +
       '<section class="d-views"><h4>各方怎么说</h4><dl>' + t.views.map(function (v) { return "<dt>" + esc(v[0]) + "</dt><dd>" + esc(v[1]) + "</dd>"; }).join("") + "</dl></section>" +
-      '<section class="d-src"><h4>原文，共 ' + t.sources.length + " 条</h4><p class=\"m\">" + esc(t.indepNote) + "</p>" + srcList(t.sources) + '<button type="button" class="link" data-act="follow" data-id="' + esc(t.kw) + '">到资源雷达看“' + esc(t.kw) + "”的后续</button></section>";
+      '<section class="d-src"><h4>原文，共 ' + t.sources.length + " 条</h4><p class=\"m\">" + esc(t.indepNote) + "</p>" + srcList(t.sources) + '<button type="button" class="link" data-act="follow" data-id="' + esc(t.kw) + '">到实时动态看“' + esc(t.kw) + "”的后续</button></section>";
   }
   function expired(t) { return t.expires && Date.now() > Date.parse(t.expires); }
   function unsure(t) { return t.facts.some(function (f) { return f.k === "rumor"; }) ? "部分待核实" : !t.facts.some(function (f) { return f.k === "fact"; }) ? "都是个人说法" : ""; }
@@ -96,12 +96,16 @@
     return Math.max(1, Math.round(n / 450));
   }
   function tags() { return '<div class="tags" role="group" aria-label="只看一个主题"><button type="button" data-act="tag" data-id="" aria-pressed="' + !ui.tag + '">全部主题</button>' + Object.keys(TAG).map(function (t) { return '<button type="button" data-act="tag" data-id="' + t + '" aria-pressed="' + (ui.tag === t) + '">' + TAG[t] + "</button>"; }).join("") + "</div>"; }
+  function byHour(l) { var o = []; for (var i = 0; i < 24; i++) o.push(0); l.forEach(function (t) { var m = /(\d\d):\d\d/.exec(t || ""); if (m && +m[1] < 24) o[+m[1]]++; }); return o; }
   function archive(h) {
     if (!h.arc) return "<p class=\"m\">" + (ERR.arc ? "归档没有读到，刷新后再试。" : "正在读取归档…") + "</p>";
-    return h.arc.groups.map(function (g) {
-      var on = ui.arc === g.id, mx = Math.max.apply(null, h.arc.groups.map(function (x) { return x.items.length; }));
-      return '<div class="ag' + (on ? " on" : "") + '"><button type="button" data-act="arc" data-id="' + g.id + '" aria-expanded="' + on + '"><span class="ag-n">' + g.name + '</span><span class="ag-w">' + g.why + '</span><i style="--w:' + (g.items.length / mx * 100).toFixed(1) + '%"></i><b>' + fmt(g.items.length) + "</b></button>" +
-        (on ? "<ul>" + g.items.slice(0, ui.arcN).map(function (x) { var o = reg({ id: x[1] || g.id + x[0], title: x[0], note: "", url: x[1], src: x[2], shelf: x[4], time: x[3], tag: TAG[x[4]] ? x[4] : null }); return "<li><a" + out(x[1]) + ">" + esc(x[0]) + '</a><span class="m">' + esc(x[2]) + "，" + x[3] + "</span>" + (has(queue, o.id) ? '<span class="m">已捞回</span>' : '<button type="button" class="act mini" data-act="rescue" data-id="' + esc(o.id) + '">误杀，捞回来</button>') + "</li>"; }).join("") + (g.items.length > ui.arcN ? '<li><button type="button" class="link" data-act="arcmore">再看 20 条，还剩 ' + (g.items.length - ui.arcN) + " 条</button></li>" : "") + "</ul>" : "") + "</div>";
+    var hs = h.arc.groups.map(function (g) { return byHour(g.items.map(function (x) { return x[3]; })); }), mx = Math.max.apply(null, [].concat.apply([1], hs));
+    return '<div class="mix">' + h.arc.groups.map(function (g, i) {
+      var on = ui.arc === g.id;
+      return '<button type="button" data-act="arc" data-id="' + g.id + '" aria-expanded="' + on + '" style="--g:' + g.items.length + '"><span class="wv" aria-hidden="true">' + hs[i].map(function (n) { return '<i style="--v:' + (n / mx).toFixed(3) + '"></i>'; }).join("") + '</span><span class="ag-n">' + g.name + "</span><b>" + fmt(g.items.length) + "</b></button>";
+    }).join("") + "</div>" + h.arc.groups.map(function (g) {
+      return ui.arc !== g.id ? "" : '<div class="ag"><p class="ag-w"><b>' + g.name + "</b>" + g.why + "</p>" +
+        ("<ul>" + g.items.slice(0, ui.arcN).map(function (x) { var o = reg({ id: x[1] || g.id + x[0], title: x[0], note: "", url: x[1], src: x[2], shelf: x[4], time: x[3], tag: TAG[x[4]] ? x[4] : null }); return "<li><a" + out(x[1]) + ">" + esc(x[0]) + '</a><span class="m">' + esc(x[2]) + "，" + x[3] + "</span>" + (has(queue, o.id) ? '<span class="m">已捞回</span>' : '<button type="button" class="act mini" data-act="rescue" data-id="' + esc(o.id) + '">误杀，捞回来</button>') + "</li>"; }).join("") + (g.items.length > ui.arcN ? '<li><button type="button" class="link" data-act="arcmore">再看 20 条，还剩 ' + (g.items.length - ui.arcN) + " 条</button></li>" : "") + "</ul>") + "</div>";
     }).join("");
   }
   function library(h) {
@@ -118,37 +122,41 @@
   function radar() {
     var ds = radarDays(); if (ds.indexOf(ui.day) < 0) ui.day = ds[0];
     var all = D.radar.items.filter(function (i) { return i.day === ui.day; }), cnt = {}, q = ui.q.trim().toLowerCase();
-    var ok = function (i) { return !q || (i.title + " " + i.note + " " + i.src).toLowerCase().indexOf(q) >= 0; };
-    var base = all.filter(function (i) { return LOUD.indexOf(i.shelf) >= 0 && ok(i) && (!ui.picks || i.pick || q); });
+    var only = ui.only, free = ui.hour == null && !only;
+    var ok = function (i) { return (ui.hour == null || +i.time.slice(0, 2) === ui.hour) && (!only || only.ids[i.id]) && (!q || (i.title + " " + i.note + " " + i.src).toLowerCase().indexOf(q) >= 0); };
+    var base = all.filter(function (i) { return LOUD.indexOf(i.shelf) >= 0 && ok(i) && (!ui.picks || i.pick || q || !free); });
     base.forEach(function (i) { cnt[i.shelf] = (cnt[i.shelf] || 0) + 1; });
     var order = LOUD.slice().sort(function (a, b) { return weight(b) - weight(a) || LOUD.indexOf(a) - LOUD.indexOf(b); });
     var list = base.filter(function (i) { return ui.shelf === "all" || i.shelf === ui.shelf; }).sort(function (a, b) { return weight(b.shelf) - weight(a.shelf) || b.pick - a.pick || b.time.localeCompare(a.time); })
       .map(function (i) { return { id: i.id, title: i.title, note: i.note, url: i.url, src: i.src, time: i.time, shelf: i.shelf, tag: i.shelf, pick: i.pick && !ui.picks }; });
-    return { days: ds, list: list, cnt: cnt, order: order, total: all.length, quiet: all.length - all.filter(function (i) { return LOUD.indexOf(i.shelf) >= 0; }).length, shown: base.length };
+    return { days: ds, list: list, cnt: cnt, order: order, only: only, day: ui.day, items: all, end: String(D.radar.updated).slice(0, 5) === ui.day ? +String(D.radar.updated).slice(6, 8) : 23, total: all.length, quiet: all.length - all.filter(function (i) { return LOUD.indexOf(i.shelf) >= 0; }).length, shown: base.length };
   }
   function radarTools(r) {
-    return '<div class="tools">' + seg("日期", "day", r.days.map(function (d) { return [d, md(d)]; }), ui.day) + seg("范围", "picks", [["1", "人工精选"], ["0", "全部"]], ui.picks ? "1" : "0") + '<input id="rq" type="search" placeholder="筛选标题、来源" aria-label="筛选标题或来源" value="' + esc(ui.q) + '"></div>' +
+    return '<div class="tools">' + seg("范围", "picks", [["1", "人工精选"], ["0", "全部"]], ui.picks ? "1" : "0") + seg("排法", "pile", [["1", "同话题叠起来"], ["0", "逐条看"]], ui.pile ? "1" : "0") + '<input id="rq" type="search" placeholder="筛选标题、来源" aria-label="筛选标题或来源" value="' + esc(ui.q) + '"></div>' +
       '<div class="tags" role="group" aria-label="分类">' + [["all", "全部分类", r.shown]].concat(r.order.map(function (k) { return [k, TAG[k], r.cnt[k] || 0]; })).map(function (x) { return '<button type="button" data-act="shelf" data-id="' + x[0] + '" data-t="' + x[0] + '" aria-pressed="' + (ui.shelf === x[0]) + '">' + x[1] + "<b>" + x[2] + "</b></button>"; }).join("") + "</div>";
   }
   function daily(kindName) {
     var L = D.daily[kindName], ix = Math.max(0, Math.min(ui[kindName], L.length - 1)), is = L[ix], rows = [];
-    is.groups.forEach(function (g) { g.rows.forEach(function (r, i) { var h = r.h || g.handle; rows.push({ id: r.url || kindName + is.date + h + i + r.x.slice(0, 12), title: r.x, html: kindName === "side" ? money(r.x) : "", url: r.url || (h ? "https://x.com/" + encodeURIComponent(h) : ""), src: (r.n || g.name || h || "") + (r.url ? "" : "，博主主页"), time: (r.d ? r.d + " " : "") + (r.t || ""), shelf: kindName === "x" ? r.shelf : null, tag: kindName === "x" ? r.shelf : "side", who: g.name || g.handle || "其他" }); }); });
-    return { is: is, ix: ix, len: L.length, rows: rows, pager: '<div class="pager"><button type="button" data-act="issue" data-id="1"' + (ix >= L.length - 1 ? " disabled" : "") + ' aria-label="前一天">‹</button><span>' + md(is.date) + "，第 " + is.no + ' 期</span><button type="button" data-act="issue" data-id="-1"' + (ix <= 0 ? " disabled" : "") + ' aria-label="后一天">›</button></div>' };
+    is.groups.forEach(function (g) { g.rows.forEach(function (r, i) { var h = r.h || g.handle; rows.push({ id: r.url || kindName + is.date + h + i + r.x.slice(0, 12), title: r.x, html: kindName === "side" ? money(r.x) : "", url: r.url || (h ? "https://x.com/" + encodeURIComponent(h) : ""), src: (r.n || g.name || h || "") + (r.url ? "" : "，博主主页"), time: (r.d ? r.d + " " : "") + (r.t || ""), shelf: kindName === "x" ? r.shelf : null, tag: kindName === "x" ? r.shelf : "side", who: (kindName === "x" ? r.n || r.h : g.name || g.handle) || "其他" }); }); });
+    var every = rows, who = rows.filter(function (o, i) { return rows.findIndex(function (x) { return x.who === o.who; }) === i; }).length;
+    if (ui.who && rows.some(function (o) { return o.who === ui.who; })) rows = rows.filter(function (o) { return o.who === ui.who; }); else ui.who = null;
+    return { is: is, ix: ix, len: L.length, rows: rows, all: every, who: who, pager: '<div class="pager"><button type="button" data-act="issue" data-id="1"' + (ix >= L.length - 1 ? " disabled" : "") + ' aria-label="前一天">‹</button><span>' + md(is.date) + "，第 " + is.no + ' 期</span><button type="button" data-act="issue" data-id="-1"' + (ix <= 0 ? " disabled" : "") + ' aria-label="后一天">›</button></div>' };
   }
   function trend() {
     var A = D.trends.days, ds = A.map(function (d) { return d.date; }).reverse(); if (ds.indexOf(ui.tday) < 0) ui.tday = ds[0];
     var at = A.length - 1 - ds.indexOf(ui.tday), bd = A[at].boards[ui.board] || { top: [] };
-    var win = A.slice(Math.max(0, at - 13), at + 1), rk = function (d, repo) { var b = d.boards[ui.board], f = b && b.top.find(function (r) { return r.repo === repo; }); return f ? f.rank : null; };
+    var win = A.slice(Math.max(0, at - 13), at + 1), nick = {}, nm = function (r) { return r.split("/")[1]; }; A.forEach(function (d) { Object.keys(d.ren || {}).forEach(function (k) { nick[k] = d.ren[k]; }); });
+    var hit = function (d, repo, bn) { var b = d.boards[bn || ui.board]; return b && b.top.find(function (r) { return r.repo === repo || nick[nm(repo)] && nm(r.repo) === nick[nm(repo)]; }) || null; }, rk = function (d, repo) { var f = hit(d, repo); return f ? f.rank : null; };
     var rows = bd.top.map(function (r) {
       var seq = win.map(function (d) { return rk(d, r.repo); }), n = 0; A.slice(0, at + 1).forEach(function (d) { if (rk(d, r.repo)) n++; });
       var prev = seq[seq.length - 2], k = prev == null ? "new" : prev > r.rank ? "up" : prev < r.rank ? "down" : "flat";
-      return Object.assign({ seq: seq, days: n, k: k, lab: prev == null ? (n > 1 ? "重回榜" : "新上榜") : k === "flat" ? "持平" : (k === "up" ? "升 " : "降 ") + Math.abs(prev - r.rank), type: n >= 14 ? "常青" : n <= 2 ? "新面孔" : "在榜 " + n + " 天" }, r);
+      return Object.assign({ seq: seq, days: n, k: k, lab: prev == null ? (n > 1 ? "重回榜" : "新上榜") : k === "flat" ? "持平" : (k === "up" ? "升 " : "降 ") + Math.abs(prev - r.rank), type: n >= 14 ? "常青" : n <= 2 ? "新面孔" : "在榜 " + n + " 天", was: nick[nm(r.repo)] || "", cross: (hit(A[at], r.repo, ui.board === "gh" ? "ld" : "gh") || {}).rank || 0, odd: X.odd(r, { old: (A[at].old || {})[ui.board] }), fit: (A[at].fit || {})[r.repo] || "", tech: X.tech(r.desc) }, r);
     });
-    return { rows: rows, dates: ds, win: win, total: at + 1, pager: '<div class="pager"><button type="button" data-act="tday" data-id="1"' + (ds.indexOf(ui.tday) >= ds.length - 1 ? " disabled" : "") + ' aria-label="前一天">‹</button><span>' + md(ui.tday) + '</span><button type="button" data-act="tday" data-id="-1"' + (ds.indexOf(ui.tday) <= 0 ? " disabled" : "") + ' aria-label="后一天">›</button></div>' };
+    return { rows: rows, key: function (r) { return nick[nm(r)] || nm(r); }, dates: ds, win: win, total: at + 1, pager: '<div class="pager"><button type="button" data-act="tday" data-id="1"' + (ds.indexOf(ui.tday) >= ds.length - 1 ? " disabled" : "") + ' aria-label="前一天">‹</button><span>' + md(ui.tday) + '</span><button type="button" data-act="tday" data-id="-1"' + (ds.indexOf(ui.tday) <= 0 ? " disabled" : "") + ' aria-label="后一天">›</button></div>' };
   }
-  function spark(seq, w, h) { /* 名次走势，断开的日子表示没进前十 */
-    var n = seq.length, d = "", dots = "", p = false; seq.forEach(function (v, i) { if (v == null) { p = false; return; } var x = (n < 2 ? w - 4 : 4 + i / (n - 1) * (w - 8)).toFixed(1), y = (4 + (v - 1) / 9 * (h - 8)).toFixed(1); d += (p ? "L" : "M") + x + " " + y; p = true; if (i === n - 1) dots += '<circle cx="' + x + '" cy="' + y + '" r="3.2"/>'; else if (seq[i - 1] == null && seq[i + 1] == null) dots += '<circle cx="' + x + '" cy="' + y + '" r="1.8"/>'; });
-    return '<svg class="spark" viewBox="0 0 ' + w + " " + h + '" width="' + w + '" height="' + h + '" role="img" aria-label="最近 ' + n + ' 期名次走势"><path d="' + d + '"/>' + dots + "</svg>";
+  function spark(seq, w, h, odd) { /* 名次走势，断开的日子表示没进前十；数据对不上时末端画成琥珀虚线 */
+    var n = seq.length, d = "", dots = "", tail = "", last = "", p = false; seq.forEach(function (v, i) { if (v == null) { p = false; return; } var x = (n < 2 ? w - 4 : 4 + i / (n - 1) * (w - 8)).toFixed(1), y = (4 + (v - 1) / 9 * (h - 8)).toFixed(1); if (odd && i === n - 1) { tail = '<path class="odd" d="' + (p ? "M" + last + "L" + x + " " + y : "M" + (x - 26) + " " + y + "L" + x + " " + y) + '"/>'; } else d += (p ? "L" : "M") + x + " " + y; last = x + " " + y; p = true; if (i === n - 1) dots += '<circle cx="' + x + '" cy="' + y + '" r="3.2"/>'; else if (seq[i - 1] == null && seq[i + 1] == null) dots += '<circle cx="' + x + '" cy="' + y + '" r="1.8"/>'; });
+    return '<svg class="spark" viewBox="0 0 ' + w + " " + h + '" width="' + w + '" height="' + h + '" role="img" aria-label="最近 ' + n + ' 期名次走势"' + (odd ? ' data-odd=""' : "") + '><path d="' + d + '"/>' + tail + dots + "</svg>";
   }
 
   /* ---------- 偏好面板 ---------- */
@@ -164,12 +172,12 @@
   function view() { var v = location.hash.slice(1); return VIEWS.indexOf(v) >= 0 ? v : "home"; }
   function render(keep) {
     var v = view(), y = window.scrollY; document.body.dataset.view = v;
-    if (NEED[v] && !D[NEED[v]]) main.innerHTML = '<div class="page">' + wait(NEED[v], { radar: "资源雷达", daily: "X 推荐和副业", trends: "开源趋势" }[NEED[v]]) + "</div>";
+    if (NEED[v] && !D[NEED[v]]) main.innerHTML = '<div class="page">' + wait(NEED[v], { radar: "实时动态", daily: "X 推荐和副业", trends: "开源趋势" }[NEED[v]]) + "</div>";
     else main.innerHTML = V[v === "side" ? "x" : v](v === "home" ? home() : v);
     $$("[data-tab]").forEach(function (a) { var on = a.dataset.tab === v || (a.dataset.tab === "x" && v === "side"); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
     var sel = $("#date"); if (sel) { sel.innerHTML = dates().map(function (d) { return '<option value="' + d + '"' + (d === ui.date ? " selected" : "") + ">" + md(d) + (IDX.indexOf(d) < 0 ? "（精编未出）" : "") + "</option>"; }).join(""); }
     var em = $("#empty"); if (em) em.setAttribute("aria-pressed", ui.empty);
-    if (keep) window.scrollTo(0, y); if (V.after) V.after(v);
+    ring(); if (keep) window.scrollTo(0, y); if (V.after) V.after(v);
   }
   function live(silent) {
     var left = 3, bad = 0; ERR = {};
@@ -184,7 +192,13 @@
     json(d + ".archive.json").then(function (a) { ARC[d] = a; render(true); }).catch(function () { ERR.arc = 1; render(true); });
     return json(d + ".json").then(function (r) { REP[d] = r; render(); }).catch(function () { main.innerHTML = '<div class="page"><div class="wait"><p>这一期的文件没有读到。</p><button type="button" class="btn" data-act="reload">重新读取</button></div></div>'; });
   }
-  function syncBtns(id) { $$("[data-act][data-id]").forEach(function (b) { if (b.dataset.id !== id) return; var a = b.dataset.act, on = a === "save" ? has(saved, id) : a === "queue" ? has(queue, id) : a === "read" ? isRead(id) : a === "up" ? votes[id] === 1 : a === "down" ? votes[id] === -1 : null; if (on === null) return; b.setAttribute("aria-pressed", on); if (b.dataset.on) b.textContent = on ? b.dataset.on : b.dataset.off; }); $$("[data-card]").forEach(function (c) { if (c.dataset.card === id) c.classList.toggle("read", isRead(id)); }); if (ui.lib !== "main" && $("#lib")) $("#lib").innerHTML = library(home()); }
+  function todo() { var r = REP[ui.date]; return r ? r.topics.map(function (t) { return { id: t.id, done: isRead("rep:" + r.date + ":" + t.id) }; }) : []; }
+  function ring() {
+    var b = $("#done"); if (!b) return; var l = todo(), n = l.filter(function (t) { return t.done; }).length, c = 2 * Math.PI * 13; b.hidden = !l.length || ui.empty; if (!l.length) return;
+    var full = n === l.length, gap = l.length > 1 ? 4 : 0, seg = c / l.length; b.dataset.full = full; b.setAttribute("aria-label", "今日必看，读完 " + n + " 件，共 " + l.length + " 件。" + (full ? "" : "打开下一件")); b.title = full ? "今天的必看都读完了" : "读下一件";
+    b.innerHTML = '<svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">' + l.map(function (t, i) { return '<circle cx="16" cy="16" r="13" class="' + (i < n ? "on" : "") + '" stroke-dasharray="' + (seg - gap).toFixed(2) + " " + (c - seg + gap).toFixed(2) + '" transform="rotate(' + (i * 360 / l.length - 90 + 360 * gap / c / 2).toFixed(1) + ' 16 16)"/>'; }).join("") + "</svg><b>" + n + "<i>/" + l.length + "</i></b>";
+  }
+  function syncBtns(id) { ring(); $$("[data-act][data-id]").forEach(function (b) { if (b.dataset.id !== id) return; var a = b.dataset.act, on = a === "save" ? has(saved, id) : a === "queue" ? has(queue, id) : a === "read" ? isRead(id) : a === "up" ? votes[id] === 1 : a === "down" ? votes[id] === -1 : null; if (on === null) return; b.setAttribute("aria-pressed", on); if (b.dataset.on) b.textContent = on ? b.dataset.on : b.dataset.off; }); $$("[data-card]").forEach(function (c) { if (c.dataset.card === id) c.classList.toggle("read", isRead(id)); }); if (ui.lib !== "main" && $("#lib")) $("#lib").innerHTML = library(home()); }
 
   /* ---------- 交互 ---------- */
   var ACT = {
@@ -194,9 +208,12 @@
     arc: function (id) { ui.arc = ui.arc === id ? null : id; ui.arcN = 20; $("#arc").innerHTML = archive(home()); focusAct("arc", id); }, arcmore: function () { ui.arcN += 20; $("#arc").innerHTML = archive(home()); },
     rescue: function (id) { var o = REG[id]; if (!has(queue, id)) { queue = flip(queue, id); put("ie-queue", queue); } if (o && o.tag) { if (votes[id] !== 1) vote(id, 1); } else toast(""); $("#arc").innerHTML = archive(home()); if ($("#lib")) $("#lib").innerHTML = library(home()); if (o) $("#toast span").textContent = "已放进待研究" + (o.tag ? "，“" + TAG[o.tag] + "”以后往前排" : ""); },
     empty: function () { ui.empty = !ui.empty; if (view() !== "home") location.hash = "home"; else render(); window.scrollTo(0, 0); }, refresh: function () { toast("正在更新…"); live(); }, reload: function () { location.reload(); }, latest: function () { ui.date = IDX[0]; loadReport(ui.date); },
-    goradar: function (id) { ui.day = id; ui.picks = true; ui.q = ""; ui.shelf = "all"; location.hash = "radar"; }, follow: function (id) { ui.q = id; ui.shelf = "all"; ui.day = radarDays().find(function (d) { return D.radar.items.some(function (i) { return i.day === d && LOUD.indexOf(i.shelf) >= 0 && (i.title + " " + i.note + " " + i.src).toLowerCase().indexOf(id.toLowerCase()) >= 0; }); }) || null; ui.n = 40; $$("dialog[open]").forEach(function (d) { d.close(); }); location.hash = "radar"; },
-    day: function (id) { ui.day = id; ui.n = 40; render(true); focusAct("day", id); }, picks: function (id) { ui.picks = id === "1"; ui.n = 40; render(true); focusAct("picks", id); }, shelf: function (id) { ui.shelf = id; ui.n = 40; render(true); focusAct("shelf", id); }, more: function () { ui.n += 40; render(true); },
-    issue: function (id) { ui[view()] += +id; render(true); focusAct("issue", id); }, kind: function (id) { location.hash = id; }, board: function (id) { ui.board = id; render(true); focusAct("board", id); },
+    goradar: function (id) { ui.hour = ui.only = null; ui.day = id; ui.picks = true; ui.q = ""; ui.shelf = "all"; location.hash = "radar"; }, follow: function (id) { ui.hour = ui.only = null; ui.q = id; ui.shelf = "all"; ui.day = radarDays().find(function (d) { return D.radar.items.some(function (i) { return i.day === d && LOUD.indexOf(i.shelf) >= 0 && (i.title + " " + i.note + " " + i.src).toLowerCase().indexOf(id.toLowerCase()) >= 0; }); }) || null; ui.n = 40; $$("dialog[open]").forEach(function (d) { d.close(); }); location.hash = "radar"; },
+    day: function (id) { ui.day = id; ui.hour = ui.only = null; ui.n = 40; render(true); focusAct("day", id); }, picks: function (id) { ui.picks = id === "1"; ui.hour = ui.only = null; ui.n = 40; render(true); focusAct("picks", id); }, 
+    clearcell: function () { ui.hour = ui.only = null; ui.shelf = "all"; render(true); }, pile: function (id) { ui.pile = id === "1"; render(true); focusAct("pile", id); }, who: function (id) { ui.who = id && ui.who !== id ? id : null; render(true); focusAct("who", id); },
+    copy: function (id, b) { var ok = function () { b.textContent = "已复制"; setTimeout(function () { b.textContent = "复制"; }, 1800); }; if (navigator.clipboard) navigator.clipboard.writeText(id).then(ok, function () { toast("浏览器不让复制，请手动选中命令"); }); else toast("浏览器不让复制，请手动选中命令"); },
+    shelf: function (id) { ui.shelf = id; ui.only = null; if (id === "all") ui.hour = null; ui.n = 40; render(true); focusAct("shelf", id); }, more: function () { ui.n += 40; render(true); },
+    issue: function (id) { ui.who = null; ui[view()] += +id; render(true); focusAct("issue", id); }, kind: function (id) { location.hash = id; }, board: function (id) { ui.board = id; render(true); focusAct("board", id); },
     tday: function (id) { var ds = trend().dates; ui.tday = ds[ds.indexOf(ui.tday) + +id]; render(true); focusAct("tday", id); },
     prefs: prefs, closeprefs: function () { $("#prefs").close(); }, pf: function (id) { var p = id.split(":"), a = weight(p[0]); bump(p[0], +p[1]); if (a !== weight(p[0])) pref.log.unshift({ at: Date.now(), t: p[0], from: a, to: weight(p[0]), title: "手动调整" }); put("ie-pref", pref); prefs(); render(true); focusAct("pf", id); }, pfreset: function () { pref = { w: {}, log: [] }; votes = {}; put("ie-pref", pref); put("ie-votes", votes); prefs(); render(true); },
     goto: function (id) { var n = document.getElementById(id); if (n) { n.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" }); n.classList.remove("flash"); void n.offsetWidth; n.classList.add("flash"); } }
@@ -218,8 +235,8 @@
     if (i < 0) return;
     if (k === "s") ACT.save(ui.cur); else if (k === " " && !/^(BUTTON|A|SUMMARY)$/.test(ev.target.tagName)) { ev.preventDefault(); if (V.open && l[i].dataset.topic) V.open(l[i].dataset.topic); else { var a = $("a.t", l[i]); if (a) a.click(); } }
   });
-  window.addEventListener("hashchange", function () { ui.cur = null; render(); window.scrollTo(0, 0); });
+  window.addEventListener("hashchange", function () { ui.cur = ui.who = null; render(); window.scrollTo(0, 0); });
 
-  window.Core = { S: S, LV: LV, KIND: KIND, TAG: TAG, ui: ui, $: $, $$: $$, esc: esc, fmt: fmt, wan: wan, md: md, week: week, out: out, get: get, put: put, lv: lv, kind: kind, tagName: tagName, acts: acts, detail: detail, srcList: srcList, unsure: unsure, expired: expired, row: row, money: money, seg: seg, tags: tags, archive: archive, library: library, home: home, radar: radar, radarTools: radarTools, daily: daily, trend: trend, spark: spark, isRead: isRead, render: render, REG: REG, radarDays: radarDays, raw: function () { return D; }, failed: function (k) { return !!ERR[k]; },
+  window.Core = { S: S, LV: LV, KIND: KIND, TAG: TAG, ui: ui, $: $, $$: $$, esc: esc, fmt: fmt, wan: wan, md: md, week: week, out: out, get: get, put: put, lv: lv, kind: kind, tagName: tagName, acts: acts, detail: detail, srcList: srcList, unsure: unsure, expired: expired, row: row, money: money, seg: seg, tags: tags, archive: archive, library: library, home: home, radar: radar, radarTools: radarTools, daily: daily, trend: trend, spark: spark, byHour: byHour, todo: todo, view: view, isRead: isRead, setRead: function (id) { setRead(id, true); syncBtns(id); }, toast: toast, topicsOf: function (d) { return (REP[d] || {}).topics || []; }, render: render, REG: REG, radarDays: radarDays, raw: function () { return D; }, failed: function (k) { return !!ERR[k]; },
     start: function (ver) { V = ver; main = $("#main"); json("index.json").then(function (x) { IDX = x.reports.slice().sort().reverse(); ui.date = IDX[0]; return loadReport(ui.date); }).catch(function () { main.innerHTML = '<div class="page"><div class="wait"><p>精编目录没有读到。请用“打开雷达.command”打开，不要直接双击网页文件。</p></div></div>'; }); live(true); } };
 })();

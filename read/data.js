@@ -200,8 +200,8 @@
     trends: function (html) {
       var d = pick(html, "var DATA");
       function row(r) {
-        var z = String(r.use_zh || ""), lic = /(MIT|Apache[- ]?2\.0|[AL]?GPL-?[\d.]+|BSD[-\w]*|MPL-?[\d.]+)/i.exec(z);
-        return { rank: r.rank, repo: r.repo, url: safeUrl(r.github_url), d1: r.stars_24h, d7: r.stars_7d, total: r.stars_total,
+        var z = String(r.use_zh || ""), nt = /（(?:此前核对|核对) README(?: 后写)?[；;]([^（）]*)）/.exec(z), lic = /(MIT|Apache[- ]?2\.0|[AL]?GPL-?[\d.]+|BSD[-\w]*|MPL-?[\d.]+)/i.exec(z);
+        return { rank: r.rank, repo: r.repo, url: safeUrl(r.github_url), d1: r.stars_24h, d7: r.stars_7d, d30: r.stars_30d, total: r.stars_total, warn: nt ? nt[1].replace(/^\s*(?:MIT|Apache[- ]?2\.0|[AL]?GPL-?[\d.]+(?:-or-later)?|BSD[-\w]*|MPL-?[\d.]+)(?:[，,\s]+|$)/i, "").trim() : "",
           lic: lic ? lic[1] : "", desc: z.replace(/（(?:变化|此前核对|核对)[\s\S]*$/, "").trim() };
       }
       var stay = {};
@@ -213,13 +213,18 @@
       });
       return {
         days: d.snapshots.map(function (s) {
-          var b = {}, fit = {};
+          var b = {}, fit = {}, old = {}, ren = {};
+          JSON.stringify(s).replace(/([\w.-]+) \d+ 次（原 [\w.-]+\/([\w.-]+)，[\d-]+ ?改名/g, function (_, now, was) { ren[now] = was; return _; });
           String(s.digest || "").split("\n").forEach(function (l) { /* 从每日小结里取“适合谁” */
             var m = /^·\s*([\w.-]+\/[\w.-]+)[^：]*：([\s\S]*)$/.exec(l), f = m && /适合[^，。；]*/.exec(m[2]);
             if (f) fit[m[1]] = f[0];
           });
           Object.keys(s.sources).forEach(function (k) { b[/linux/i.test(k) ? "ld" : "gh"] = { top: (s.sources[k].top10 || []).map(row), sum: s.sources[k].summary || {} }; });
-          return { date: s.date, fit: fit, boards: b };
+          Object.keys(s.sources).forEach(function (k) { /* 来源列表的生成日期，用来发现过期快照 */
+            var m = (String(s.sources[k].data_updated_at || "").match(/北京时间 ?20\d\d[\/-]\d\d[\/-]\d\d/g) || []).map(function (x) { return x.slice(-10).replace(/\//g, "-"); }).sort().pop();
+            if (m && m < s.date) old[/linux/i.test(k) ? "ld" : "gh"] = m;
+          });
+          return { date: s.date, fit: fit, boards: b, old: old, ren: ren };
         }),
         stay: Object.keys(stay).map(function (k) { return stay[k]; })
       };
@@ -236,7 +241,7 @@
   };
 
   /* ---------- 本地缓存：先出上次的内容，再刷新 ---------- */
-  var VER = 4;
+  var VER = 5;
   function db() {
     return new Promise(function (ok, no) {
       var r = indexedDB.open("radar-reader", 1);

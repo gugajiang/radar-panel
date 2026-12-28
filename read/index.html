@@ -12,13 +12,13 @@
 <div class="sky" aria-hidden="true"><i></i></div>
 <header class="top">
   <a class="brand" href="#home">夜航编辑部</a>
-  <nav aria-label="频道"><a href="#home" data-tab="home">全局精编</a><a href="#radar" data-tab="radar">资源雷达</a><a href="#x" data-tab="x">X 推荐和副业</a><a href="#trends" data-tab="trends">开源趋势</a></nav>
-  <div class="ctl"><select id="date" aria-label="选择日期"></select><button type="button" data-act="refresh">刷新</button><button type="button" data-act="prefs">偏好</button><button type="button" id="empty" data-act="empty" aria-pressed="false">模拟空日报</button></div>
+  <nav aria-label="频道"><a href="#home" data-tab="home">每日精编</a><a href="#radar" data-tab="radar">实时动态</a><a href="#x" data-tab="x">X 推荐和副业</a><a href="#trends" data-tab="trends">开源趋势</a></nav>
+  <div class="ctl"><button type="button" id="done" data-act="nextread" hidden></button><select id="date" aria-label="选择日期"></select><button type="button" data-act="refresh">刷新</button><button type="button" data-act="prefs">偏好</button><button type="button" id="empty" data-act="empty" aria-pressed="false">模拟空日报</button></div>
 </header>
 <main id="main" tabindex="-1"></main>
 <dialog id="reader" aria-labelledby="r-title"></dialog>
 <dialog id="prefs" aria-label="排序偏好"></dialog>
 <div id="toast" class="toast" role="status" hidden></div>
-<script src="data.js"></script><script src="core.js"></script><script src="dial.js"></script><script src="app.js"></script>
+<script src="data.js"></script><script src="derive.js"></script><script src="core.js"></script><script src="dial.js"></script><script src="fx.js"></script><script src="world.js"></script><script src="world2.js"></script><script src="app.js"></script>
 </body>
 </html>
