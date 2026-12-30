@@ -1,0 +1,11 @@
+.gate{min-height:100dvh;display:grid;place-items:center;padding:24px;box-sizing:border-box}
+.gate form{width:min(380px,100%);display:grid;gap:16px}
+.gate img{width:44px;height:44px}
+.gate h1{font-size:26px;line-height:1.35;margin:0}
+.gate p{margin:0;color:#a9bdd2;line-height:1.7}
+.gate label.rem{display:flex;gap:10px;align-items:center;min-height:44px;color:#c9d8e6;cursor:pointer}
+.gate label.rem input{width:20px;height:20px;accent-color:#43d5ff;flex:none}
+.gate input[type=password],.gate input[type=text]{font-size:17px;min-height:48px;width:100%;box-sizing:border-box}
+.gate .btn{min-height:48px;justify-content:center;font-size:16px}
+.gate .msg{min-height:1.7em;color:#ffb3a7}
+.gate .msg.wait{color:#a9bdd2}
